@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wide alignment viewer</title>
+<meta name="claude:search" content="A browser viewer for multiple sequence alignments. Open an aligned FASTA or Clustal file and read the alignment in wide rows whose width you choose; bases that differ from a chosen reference sequence are highlighted, with a column ruler, consensus row and per-sequence identity table. Similar to a Jalview or Clustal alignment display.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d12,#e8ebf5);--mut:light-dark(#5b6275,#9aa3bb);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#d5dcf2,#273055);--cob:#1240e0;--cobt:light-dark(#1240e0,#8aa6ff);
+--A:light-dark(#11804a,#4fd08d);--C:light-dark(#1d55d0,#86a9ff);--G:light-dark(#b06a00,#f2b54c);--T:light-dark(#c42b23,#ff7b72);--dif:light-dark(#ffd76a,#7a5500);--difk:light-dark(#2e1d00,#fff1c9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;font-size:16px}
+:focus-visible{outline:3px solid var(--cobt);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.strip{background:var(--cob);color:#fff;padding:14px max(4vw,16px);display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline}
+.strip h1{font-size:clamp(26px,3.4vw,34px);line-height:1.05}
+.strip p{margin:0;color:#dfe6ff;font-size:15px}
+.strip a{color:#fff;font-weight:600;margin-left:auto}
+</style>
+<header class="strip">
+  <h1>Wide alignment viewer</h1>
+  <p>Open a FASTA or Clustal alignment and read it in wide rows</p>
+  <a href="#how">How to use</a>
+</header>
+
+<style>
+.ctl{background:var(--zone);border-bottom:1px solid var(--line);padding:14px max(4vw,16px);display:grid;gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--cobt);background:var(--bg);color:var(--cobt);border-radius:6px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center}
+.btn.pri{background:var(--cob);border-color:var(--cob);color:#fff}
+.btn[disabled]{opacity:.5;cursor:wait}
+label.f{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:15px}
+input[type=number]{width:88px;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+input[type=range]{width:180px;accent-color:var(--cob)}
+select{min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:0 8px;max-width:280px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--cob)}
+textarea{width:100%;min-height:150px;font:13px/1.4 "JetBrains Mono",Consolas,monospace;border:1px solid var(--line);border-radius:6px;padding:8px;background:var(--bg);color:var(--ink)}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:9px 14px;color:var(--mut);font-size:15px}
+.drop.on{border-color:var(--cobt);color:var(--cobt)}
+.msg{font-size:15px;color:var(--mut)}
+.msg.err{color:var(--T)}
+</style>
+<section class="ctl" aria-label="Input">
+  <div class="pane" id="pB">
+    <div class="row">
+      <label class="btn pri" for="fileB">Choose alignment file</label>
+      <input id="fileB" type="file" accept=".fa,.fasta,.fas,.afa,.mfa,.aln,.clustal,.txt" hidden>
+      <div class="drop" id="dropB">or drop an aligned FASTA / Clustal file here</div>
+      <button class="btn" id="exB" type="button">Load example</button>
+    </div>
+    <textarea id="rawB" spellcheck="false" placeholder="Aligned FASTA (all sequences the same length, gaps as -) or Clustal .aln text"></textarea>
+    <div class="row"><button class="btn pri" id="openB" type="button">Show alignment</button><span class="msg" id="msgB" role="status"></span></div>
+  </div>
+</section>
+
+<style>
+.view{border-bottom:1px solid var(--line);padding:12px max(4vw,16px);display:grid;gap:10px}
+</style>
+<section class="view" aria-label="Display">
+  <div class="row">
+    <label class="f">Bases per row
+      <input id="bpl" type="number" min="10" max="5000" step="10" value="200">
+      <input id="bplr" type="range" min="50" max="2000" step="10" value="200" aria-label="Bases per row">
+    </label>
+    <button class="btn" id="fit" type="button">Fit window</button>
+    <label class="f">Font <input id="fs" type="number" min="8" max="20" value="12"></label>
+    <label class="f">Colour
+      <select id="mode">
+        <option value="diff">Only bases that differ from the reference</option>
+        <option value="all">All bases</option>
+        <option value="none">No colour</option>
+      </select>
+    </label>
+    <label class="f">Reference <select id="ref"></select></label>
+  </div>
+  <div class="row">
+    <label class="f"><input type="checkbox" id="dots"> Show bases equal to the reference as ·</label>
+    <label class="f"><input type="checkbox" id="cons" checked> Consensus row (*)</label>
+    <label class="f"><input type="checkbox" id="rule" checked> Column ruler</label>
+    <label class="f">Go to column <input id="jump" type="number" min="1" value="1"></label>
+    <button class="btn" id="jb" type="button">Go</button>
+    <button class="btn" id="cpF" type="button">Copy aligned FASTA</button>
+    <button class="btn" id="cpC" type="button">Copy Clustal</button>
+  </div>
+</section>
+
+<style>
+.stats{padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;gap:6px 28px;color:var(--mut);font-size:15px}
+.stats b{color:var(--ink);font-size:17px}
+.key{padding:0 max(4vw,16px);font-size:14px;color:var(--mut)}
+.key mark{background:var(--dif);color:var(--difk);padding:0 3px;border-radius:2px}
+</style>
+<div class="stats" id="stats" aria-live="polite"></div>
+<p class="key">Highlighted = differs from the reference (gaps included). Number at the end of a row = bases of that sequence up to there (gaps not counted). * = every sequence has the same base in that column.</p>
+
+<style>
+.aln{padding:10px max(4vw,16px) 24px}
+.aln pre{margin:0;font-family:"JetBrains Mono",Consolas,monospace;line-height:1.35;white-space:pre}
+.blk{margin-bottom:1.1em}
+.blk.hit{background:var(--zone)}
+.aln .d{background:var(--dif);color:var(--difk)}
+.aln .A{color:var(--A)}.aln .C{color:var(--C)}.aln .G{color:var(--G)}.aln .T{color:var(--T)}
+.aln .nm{color:var(--ink);font-weight:700}
+.aln .r,.aln .cs{color:var(--mut)}
+</style>
+<section class="aln scroll" id="aln" aria-label="Alignment"></section>
+
+<style>
+.tbl{padding:0 max(4vw,16px) 24px}
+.tbl summary{cursor:pointer;color:var(--cobt);font-weight:600;min-height:32px}
+table{border-collapse:collapse;font-size:14px;width:100%;max-width:1000px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line)}
+td.n{font-variant-numeric:tabular-nums;text-align:right}
+</style>
+<details class="tbl" id="tblw"><summary>Sequence list (length, identity to the reference, what was changed)</summary><div class="scroll" id="tbl"></div></details>
+
+<style>
+.how{background:var(--zone);border-top:1px solid var(--line);padding:clamp(24px,4vw,48px) max(4vw,16px)}
+.how>div{max-width:1100px;display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.how h2{font-size:clamp(26px,3vw,32px);margin-bottom:14px}
+.how h3{margin:0 0 6px;font-size:18px}
+.how ol,.how ul{margin:0;padding-left:20px}
+.how li{margin:4px 0}
+.how code{font-family:"JetBrains Mono",Consolas,monospace;font-size:14px;background:var(--bg);padding:1px 4px;border-radius:3px}
+.how p{margin:0 0 8px}
+</style>
+<section class="how" id="how">
+  <h2>How to use</h2>
+  <div>
+    <div>
+      <h3>Open an alignment</h3>
+      <ol>
+        <li>Choose a file, drop it on the dashed area, or paste the text into the box.</li>
+        <li>Accepted: aligned FASTA (all rows the same length, gaps as <code>-</code>), such as MAFFT or MUSCLE output, or a Clustal <code>.aln</code> file.</li>
+        <li>Press <b>Show alignment</b>.</li>
+      </ol>
+      <h3 style="margin-top:16px">Reading the view</h3>
+      <ul>
+        <li><b>Bases per row</b> sets the width of each block; <b>Fit window</b> fills the screen.</li>
+        <li>Highlighted bases differ from the reference; switch the reference to compare against another sequence.</li>
+        <li><b>Go to column</b> jumps to an alignment column and marks its block.</li>
+        <li><b>Copy aligned FASTA</b> or <b>Copy Clustal</b> puts the alignment on your clipboard, ready to paste into a file.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Need an alignment first?</h3>
+      <p>This page only displays alignments. Align your sequences with a dedicated tool, then open the output here. For example, with MAFFT:</p>
+      <p><code>mafft --auto input.fa &gt; aligned.fa</code></p>
+      <h3 style="margin-top:16px">Limits and privacy</h3>
+      <ul>
+        <li>Files are read in your browser; nothing is uploaded anywhere.</li>
+        <li>Comfortable up to a few hundred sequences of a few kb. Very large alignments draw slowly; use fewer bases per row.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let rows=[],refIdx=0,hit=-1;
+
+// ---------- parsing ----------
+function parseFasta(t){const out=[];let cur=null;
+  for(const raw of t.split(/\r?\n/)){const l=raw.trim();if(!l)continue;
+    if(l[0]==='>'){cur={name:l.slice(1).trim().split(/\s+/)[0]||('seq'+(out.length+1)),seq:''};out.push(cur)}
+    else if(cur)cur.seq+=l.replace(/\s+/g,'').toUpperCase()}
+  return out}
+function parseClustal(t){const m=new Map();
+  for(const raw of t.split(/\r?\n/)){if(!raw.trim()||/^CLUSTAL|^MUSCLE/i.test(raw)||/^\s/.test(raw))continue;
+    const p=raw.trim().split(/\s+/);if(p.length<2)continue;m.set(p[0],(m.get(p[0])||'')+p[1].toUpperCase())}
+  return[...m].map(([name,seq])=>({name,seq}))}
+function parseAny(t){return t.trimStart().startsWith('>')?parseFasta(t):parseClustal(t)}
+
+// ---------- files ----------
+function readFile(f,cb){const r=new FileReader();r.onload=()=>cb(String(r.result));r.readAsText(f)}
+function hookDrop(zone,input,ta,after){
+  input.onchange=()=>input.files[0]&&readFile(input.files[0],t=>{ta.value=t;after&&after()});
+  zone.ondragover=e=>{e.preventDefault();zone.classList.add('on')};zone.ondragleave=()=>zone.classList.remove('on');
+  zone.ondrop=e=>{e.preventDefault();zone.classList.remove('on');const f=e.dataTransfer.files[0];f&&readFile(f,t=>{ta.value=t;after&&after()})}}
+hookDrop($('dropB'),$('fileB'),$('rawB'),()=>$('openB').click());
+
+// ---------- example (simulated) ----------
+const EX=`>seq1
+TCGTGTTATTACTAAGAGTTTCGCAAATTAAG-TTTGACAGCGTATGACGCCTGGGGCGAAGGCCCATAAGGTTACGCGAAGACTTCGGCATCGATGCATCAATCAAATCGGAGTCACCTGCTGTAGTCCGTTAACAAGTA-GCAGGTGAG-ATCTAA-TCG-GCCTGTAGGAGTTCCGAGT-TTGTAAGACAAAATCTCTA-CAAAAGGTTTGACCGCCCCTGACGCCTTCGCCGAAG-GCCCATAATGCCACAGGAAGACTTCCACCTCGA-TGCATCACTCACCTTGGTGTCCCCTAGTGTCCTCGGCTACCA-AGTAGAAGGATAGATCC-GATCCGCGACT-AGG-AGTGGCTTGGTAATAATCCAAGTTGAGCATATAAAGTTTGACAAACTCTGATGCCTGCGGAGGAGGCCCAGAATGGTACCGTTAGACTTACGCCTCGAT-GTATCACTCACATAGGTGTCCCCTGAGGTCGTCACTTA-ACAAGCAGCAGGTTACATT-CGATCCGCATCTTGGAGTGGAGTCCATATGA-T-ACAAGTTTAGCATAGGAGGTCTGTCAGCCTCTGACGCCTGCGGCGAAGGCCCATAATGGCACCTGAAGACTTCCGCCCCGGCGCATCACTCACATCG-AAGTAACTCATTGTGGTCCG-TTAGCAAGTAG-CAGGC-GAGATCCGATCCGCGTCTATGAGTGCCGTGGTTAAAATCCAAGATGACCATACAAGGTTTGGCAGCCTCTGATGCATGCGACGAAGGCCTATAATGGTACAGGAAGAGTTCGGCCTCGATGCATAGCCAACATG-GGTGTCACCTGTTGGCGTCTG-TTAACAATTCGCAGGTTAGATCCGATCGGCGTCTAGAAGTGGCGTGGTGATAAT-ACAAGTTGAGCA-TCTAAGGTTGGACTTCCT-CTGAAGCCTGCGGCGAACGCCCATAACGGTACCCGCAGCCTTCCTCCTGGATACATCACTCACATCGGTGTCACTTGTAGTCG-TCCGTTAACAATTAGCTGGCTCAATCCGATCCGCGCCTAGGAGAG
+>seq2
+TCGTGTTATAACTAAGAGTTTCGCAAATTAAG-TTTGACAGCGTATGACGCCTGGGGCGAAGGCCCATAAGGTTACGCGAAGACTTCGGCATCGATACATCAATCAAATCGGAGTCACCTGCTGTAGTCCGTTAACAAGTA-GCAGGTGAG-ATCTAA-TCG-GCCT-TAGGAGTTCCGAGT-TTGTAAGACAAAATCTCTA-CAAAAGGTTTGACCGCCCCTGACGCCTTCGCCGAAG-GCCCATAATGCCACAGGAAGACTTCCACCTCGATTGCATCACTCACCTTGGTGTCCCCTAGTGTCCTCGGCTACCA-AGTATAAGGATAGATCC-GATCCGCGACT-AGG-AGT-GCATGGTAATAATCCAAGTTGAGCATATAAAGTTTGACAAACTCTGATGCCTGCGGAGGAGGCCCAGAATGGTACCGTTAGACTAACGCCTCGAT-GTATCACTCACATAGGTGTCCCCTGAGGTCGTCAC-TA-ACAAGCAGCAGGTTACATT-CGATCCGCATCTTGGAGTGGAGTCCATATGA-T-ACAAGTTTAGCATAGGAGGTCTGTCAGCCTCTGACGCCTGCGGCGAAGGCCCATAATGGCACCTGAAGACTTCCGCCCCGGCGCATCACTCACATCG-AAGTAACTCATTGTGGTCCG-TTAGCAAGTAG-CAGGC-GAGATCCGATCCGCGTCTATGAGTGCCGTGGTTAGAATCCAAGATGACCATACAAGGTTTGGCAGCCTCTGATGCATGCGACGAAGGCCTATAATGGTACAGGAAGAGTTCGGCCTCGATGCATAGCCAACATG-GGTGTCACCTGTTGGCGTCTG-TTAACAATTCGCAGGTTAGATCCGATC-GCGTCTAGAAGTGGCGTGGTGATAAT-ACAAGTTGAGCA-TCTAAGGTTGGACTTCCT-CTGAAGCCTGCGGCGAACGCCCATAACGGTACCCGCAGCCTGCCTCCTGGATACATCACTCACATCGGTGTCACTTGTAGTCG-TCCGTTAACAATTAGCTGGCTCAATCCGATCCGCGCCTAGGAGAG
+>seq3
+TCGTGTTATTACTAAGAG-TTCGCAAATTAAG-TTTGACAGCGTATGACGCCTGGGGCGAAGGCCCATAAGGTTTCGCGAAGACTTCGGCATCGATGCATCAATCAAATCGGAGTCACCTGCTGTAGTCCGTTAACAAGTAGGCAGGTGAG-ATCTAACTCG-GCCTGTAGGAGTTCCGAGT-TTGTAAGACAAAATCTCTA-CAAAAGGTTTGACCGCCCCTGACGCCTTCGCCGAAG-GCCCATAATGCCACAGGAAGACTTCCACCTCGA-TGCATCACTCACCTTGGTGTCCCCTAGTGTCCTCGGCGACCACAGT-GAAGGATAGATCC-GATCCGCGACT-AGG-AGTGGCTTGGTAATAATCCAAGTTGAGCATATAAAGTTTGACAAACTCTGATGCCTGCGGAGGAGGCCCAGAATGGTACCGTTAGACTTACGCCTCGAT-GTATCACTCACATAGGTGTCCCCTGAGGTCGTCACTTA-ACAAGCAGCAGGTTACATT-CGATCCGCATCTTGGAGTGGAGTCCATATGA-T-ACAAGTTTAGCATAGCAAGTCTGTCAGCCTCTGACGCCTGCGGCGAAGGCCCATAATGGCACCTGAAGACTTCCGCCCCGGCGCATCACTCACATCG-AAGTAACTCATTGTGGTCCG-TTAGCAAGTAGTCAGGC-GAGATCCGATCCGCGTGTATGAGTGCCGTGGTTAAAATCCAAGATGACCTTACAAGGTTTGGCAGCCTCTGATGCATGCGACGAAGGCCTATAATGGTACAGGAAGAGTTCGGCCTCGATGCATAGCCAACATG-GGTGTCACCTGTTGGCGTCTG-TTAACAATTCGCAGGTTAGATCCGATCGGCGTCTAGAAGTGGCGTGGTGATAATAACAAGTTGAGCA-TCTAAGGTTGGACTTCCT-CTGAAGCCTGCGGCGAACGCCCATAACTGTACCCGCAGCCTTCCTCCTGGATACATCACTCACATCGGTGTCACTTGTAGTCGTTCCGTTAACAATTAGCTGGCTCAATCCGATCCGCGCCTAGGAGAG
+>seq4
+TCGTGTTATTACTAAGAGTTTCGCAAATTAAGTTTTGACAGCGTATGACGCCTGGGGCGAAGGCCCATAAGGTTACGCGAAGACTTCAGCATCGATGCATCAATCAAATCGGAGTCACCTGCTGTAGTCCGTTAACAAGTA-GCAGGTGAG-ATCTAA-TCG-GCCTGTAGGAGCTCCGAGT-TTGTAAGACAAAATCTCTA-CGAAAGGTTTGACCGCCCCTGACGCCTTCGCCGAAG-GCCCATAATGCCACAGGAAGACTTCCACCTCGA-TGCATCACTCACCTTGGTGTCCCCTAGTGTCCTCGGCTACCA-AGTAGAAGGATAGATCCGGATCCGCGACT-AGGTAGTGGCTTGGTAATAATCCAAGTTGAGCATATAAAGTTTGACAAACTCTGATGCCTGCGGAGTAGGCCCAGAATGGTACCGTTAGACTTAC-CCTCGATGGTATCACTCACATAGGTGTCCCCTGAGGTCCTCACTTA-ACAAGCAGCAGGTTACATT-CGATCCGCATCTTGGAGTGGAGTCCATATAA-TGACAAGTTTAGCATAGGAGGTCTGTCAGCCTCTGACGCCTGCGGCGAAGGCCCATAATAGCACCTGAAGACGTCCGCCCCGGCGCATCACTCACATCG-AAGTAACTCATTGTGGTCCG-TTAGCAAGTAG-CAGGC-GAGATCCGATCCGCGTCTATGAGTGCCGTGGTTAAAATCCAAGATGACCATACAAGGTTTGGCAGCCTCTGATGCATGCGACGAAGGCCTATAATGGTACA-GAAGAGTTCGGCCTCGATGCATAGCCAACATG-GGTGTCACCTGTTGGCGTCTG-TTAACAATTCGCAGGTTAGATCCGATCGGCGT-TAGAAGTGGCGTGGTGATAAT-ACAAGTTGAGCA-TCTAAGGTTGGACTTCCT-CTGAAGCCTGCGGCGAACGCCCATAACGGTACCCGCAGCCTTCCTCGTGGATACATCACTGACATCGGTGTCACTTGTAGTCG-TCCGTTAACAATTAGCTGGCTCAATCCGATCCGCGCCTAGGAGAG
+>seq5
+TCGTGTTATTACTAAGAGTTTCGCAAATTAAG-TTTGACAGCGTATGACGCCTGGGGCGAAGGCCCATAAGGTTACGCGAGGACTTCGGCATCGATGCATCAATCAAATCGGAGTCACCTGTTGTAGTCCGTTAACAAGTA-GCAGGTGAGAATCTAA-TCG-GCCTGTAGGAGTTGCGAGT-TTGTAAGACAAAATCTCAA-CAAGAGGTTTGACCGCCCCTGACTCCTTCGCCGGAGAGCCCATAATGCCACAGGAAGACTTCCACCTCGA-TGCATCACTCA-CTTGGTGTCCCCTAGTGTCCTCGGCTCCCA-AGTAGAAGGATAGATCC-GATCCGCGACTCAGG-AGTGGCTTGGTAATAATCCAAGTTGAGCATATAAAGTTTGACAAACTCTGATGCCTGCGGAGGAGGCCCAGAATGGTACCTTTAGACTTACGCCTCGAT-GTATCACTCACATAGGTGTCCCCTGAGGTCGTCACTTA-ACAAGCAGCAGGTTACATT-CGATCCGCATCTTGGAGTGGAGTCCATATGA-T-ACAAGTTTAGCATAGGAGGTCTGTCAGCCTCTGA-GCCTGCGGCGAAGGCCCATAATGGCACCTGAAGACTTCCGCCCCGGCGCATCACTCACATCG-AAGTAACTCATTGTGGTCCG-TTAGCAAGTAG-CAGGCAGAGATCCGTTCC-CGTCTATGAGTGCCGTGGTTAAAATCCAAGATGACCATACAAGGTTTGGCAGCCTCTGATGCATGCGACGAAGGCCTATAATGGTACAGGAAGAGTTCGGCCTCGGTGCATAGCCAACATG-GGTGTTACCTGTTGGCGTCT--TTAACAATTCGCAGGTTAGA-CCGATCGTCGTCTAGAAGTGGCGTGGTGATAAT-ACAAGTTGAGCAGTCTAAGGTTGGACTTCCT-CTGAAGCCTGCGGCGAACGCTCATAACGGTACCCGCAGCCTTCCTCCTGGATAC-TCAC-CACATCGGTGTCACTTGTAGGCG-TCCGTTAACAATTAGCTGGCTCAATCCGATCCGCGCCTAGGAGAG
+>seq6
+TCGTGTTATTACTAAGAGTTTCGCGAATTAAG-TTTGACAGCGTATGACGCCTGGGGCGAAGGCCCATAAGGTTACGCGAAGACTTCGGCATCGATACATCAATCAAATCGGAGTCACCTGCTGTAGTCCGTTAACAAGTA-GCAAGTGAG-ATCTAA-TCG-GCCTGTAGGAGTTCCGAGT-TT-TAAGACAAAATCTCTAGCAAAAGGTTTGACCGCCCCTGACGCCTTCGCCGAAG-GCCCATAATGCCACAGGAAGACTTCCACCTCGA-TGCATCACTCACCTTGGTGTCCCCTAGTGTCCTCGGCTACCA-AGTAGAAGGATAGATCC-GATCCGCGACT-AGG-AGTGGCTTGGTAATAATCCAAGTTGAGCATATAAAGTTTGACAAACTCTGATGCCTGCGGAGGAGGCCCAGAATGGTACCGTTAGACTTACGCC-CGAT-GTATCACTCACATAGGTGTCCCCTGAGGTCGTCACTTATACAAGCAGCAGGTTACATTCCGATCCGCATCTTGGAGTGGAGTCCATATGATT-ACAAGTTTAGCATAGGAGGTCTGTCAGCCTCTGACGCCTGCGGCGAAGGCCCATAATGGCACCTGAAGACTTCCGCCCCGGCGCATCACTCACATCGAAAGTAACTCATTGTGGTCCG-TTAGCAAGTAG-CAGGC-GAGATCCGATCCGCGTCTATGAG-GCCGTGGTTAAAATCCAAGATGACCATACAAGGTTTGGCAGCCTCTGATGCATGCGACGAAGGCCTATAATGGTACAGGAAGAGTTCGGCCTCGATGCATAGCCAACATG-GGTGTCACCTGTTGGCGTCTG-TTAACAATTCGCAGGTTAGATCCGATCGGCGTCTAGAAGTGGCGTGGTGATAAG-ACAAGTTGAGCA-TCTAAGGTTGGACTTCCT-CTGAAGCCTGCGGCGAACGCCCATAACGGTACCCGCAGCCTTCGTCCTGGATACATCACTCACATCGGTGTCACTTGTCGTCG-TCCGTTAACAATTAGCTGGCTCAATCCGATCCGCGCCTAGGAGAG
+>seq7
+TCGTGTTATTACTAAGAGTTTCGCAAATTAAG-TTTGACAGCGTATGACGCCTGGGGCGAAGGCCCATAAGGTTACGCGAAAACTTCGGCATCGATGCATCAATCAAATCGGAGTCACCTGCTGTAGTCCGTTAACAAGTA-GCAGGTGAG-ATCTAA-TCG-GCCTGTAGGAGTTCCGAGTGTTGTAAGACAAAATCTCTA-CAAAAGGTTTGACCGCCCCTGACGCCTTCGCCGAAG-GCCCATAATGCCACAGGAAGACTTCCACCACGA-TGCATCACTCACCTTGGTGTCCCCTAGTGTCCTCGGCTAACC-AGTAGAAGGATAGATCC-GATCCGCGACT-AGG-AGTGGCTTGGTAATAATCCAAGTTGAGCATATAAAGTTTGACAAACTCTGATGCCTGCGGAGGAGGCCCAGAATGGTACCGTTAGACTTACGCCTCGAT-GTATCACTCACATAGGTGTCCCCTGAGGTCGTCACTTA-ACAAGCAGCAGGTTACATT-CGATCCGCATCTTGGAGTGGAGTCCATATGA-T-ACAAGTTTAGCATAGGAGGTCTGTCAGCCTCTGACGCCTGCGGCGAAGGCCCATAATGGCACCTGAAGACTTCCGCCCCGGCGCATCACTCACATCG-AAGTAACTCATTGTGGTCCGTTTAGCAAGTAG-CAGGC-GAGATCCGATCCGCGTCTATGAGTGCCGTGGTTAAAATCCAAGATGACCATACAAGGTTTGGCAGCCTCTGATGCATGCGACGAAGGCCTATAATGGTACCGGAAGAGTTCGGCCTCGATGCATAGCCAACATGAGGTGTCACCTGTTGGCGTCTGATTAACAATTCGCAGGTTAGATCCGATCGGCGTCTAGAAGTGGCGTGGTGATAAT-ACAAGTTGAGCA-TCTAAGGTTGGACTTCCT-CTGAAGCCTGCGGCGAACGCCCATAACGGTACCCGCAGCCTTCCTCCTGGATACATCACTCACATCGGTGTCACTTGTAGTCG-TCCGTTAACGATTAGCTGGCTCAATCCGATCCG-GCCTAGGAGAG
+>seq8
+TCGTGTTATTACTAAGAGTTTCGCAAATTAAG-TGTGACAGCGTATGACGCCTGGGGCGAAGGCCCATAAGGTTACGCGAAGACTTCGGCATCGATGCATCAATCAAATCGGAGTCACCTGCTGTAGTCCGTTAACAAGTA-GCAGGTGAG-ATCTAA-TCGTGCCTGTAGGAGTTCCGAGT-TTGTAAGACAAAATCTCTA-CAAAAGGTTTGACCGCCCCTGACGCCTTCGCCGAAG-GCCCATAATGCCACAGGAAGACTTCCACCTCGA-TGCATCACTCACCTTGGTGTCCCCTAGTGTCCTCGGCTACCA-AGTAGAAGGATAGATCC-GATGCGCGACT-AGG-AGTGGCTTGGTAATAATCCAAGTTGAGCATATAAAGTTTGACAAACTCGGATGCCTGCGGAGGAGGCCCAGAATGGTCCCGTTA-AC-TACGCCTCGAT-GTATCACTCACATAGGTGTCCCCTGAGGTCGTCACTTA-ACAAGCAGCAGGTTACATT-CGATCCGCATCTTGGAGTGGAGTCCATATGA-T-ACAAGTTTAGCATAGTAGGTCTGTCAGCCTCTGACGCCTGCGGCCAAGGCCCATAATGGCACCTGAAGACTTCCGCCCCGGCGCATCACTCACATCG-AAGTAACTCATTGTGGTCCG-TTAGCAAGTAG-CAGGC-GAGATCCGATCCGCGTCTATGAGTGCCGTGGTTAAAATCCAAGATGACCATACAAGGTTTGGCAGCCTCTGAT-CATGCGACGAAGGCCTATAATGGTACAGGAAGAGTTCGGCCTCGATGCATAGCCAACATG-GGTGTCACCTGTTGGCGTCTG-TTAACAATTCGCAGGTTAGATCCGATCGGCGTCCAGAAGTGGCGTGGTGATAAT-ACAAGTTGAGCA-TCTAAGGTTGGACTTCCTACTGAAGCCTGCGGCGAACGCCCATAACGGTACCCGCAGCCTTCCTCCTGGATACA-CACTAACATCGGTGTCACTTGTAGTCG-TCCGTTAACAATTAGCTGGCTCAATCCGATCCGCGCCTAGGAGAG
+`;
+$('exB').onclick=()=>{$('rawB').value=EX;$('openB').click()};
+
+$('openB').onclick=()=>{const s=parseAny($('rawB').value).filter(x=>x.seq.length);
+  if(s.length<2){$('msgB').textContent='Need at least two aligned sequences.';$('msgB').className='msg err';return}
+  const L=s[0].seq.length;
+  if(s.some(x=>x.seq.length!==L)){$('msgB').textContent='Rows have different lengths, so this is not an alignment yet. Align the sequences first (for example with MAFFT), then open the output.';$('msgB').className='msg err';return}
+  $('msgB').className='msg';$('msgB').textContent='Loaded '+s.length+' sequences.';
+  show(s.map(x=>({name:x.name,aln:x.seq.replace(/\./g,'-'),note:'as loaded'})),0)};
+
+// ---------- view ----------
+function show(r,ri){rows=r;refIdx=ri;hit=-1;
+  $('ref').innerHTML=rows.map((x,i)=>`<option value="${i}"${i===ri?' selected':''}>${esc(x.name)}</option>`).join('');
+  $('jump').max=rows[0].aln.length;draw()}
+$('ref').onchange=()=>{refIdx=+$('ref').value;draw()};
+function stats(){const L=rows[0].aln.length,R=rows[refIdx].aln;let same=0;
+  for(let c=0;c<L;c++){const x=rows[0].aln[c];if(x!=='-'&&rows.every(r=>r.aln[c]===x))same++}
+  const per=rows.map(r=>{let m=0,t=0,d=0;for(let c=0;c<L;c++){const a=R[c],b=r.aln[c];if(a==='-'&&b==='-')continue;t++;if(a===b)m++;else d++}
+    return{len:r.aln.replace(/-/g,'').length,id:t?m/t*100:0,d}});
+  return{L,same,per}}
+function draw(){
+  if(!rows.length){$('aln').innerHTML='';$('stats').innerHTML='';return}
+  const bpl=Math.max(10,+$('bpl').value||200),fs=Math.min(20,Math.max(8,+$('fs').value||12)),mode=$('mode').value,dots=$('dots').checked;
+  const R=rows[refIdx].aln,L=R.length,st=stats(),w=Math.max(...rows.map(r=>r.name.length))+2;
+  $('stats').innerHTML=`<span>Sequences <b>${rows.length}</b></span><span>Alignment length <b>${L.toLocaleString()}</b></span><span>Identical columns <b>${st.same.toLocaleString()}</b> (${(st.same/L*100).toFixed(1)}%)</span><span>Rows of <b>${bpl}</b> bases, <b>${Math.ceil(L/bpl)}</b> blocks</span>`;
+  const cnt=rows.map(()=>0);let html='';
+  for(let s=0,b=0;s<L;s+=bpl,b++){const e=Math.min(L,s+bpl);let blk='';
+    if($('rule').checked){let ru='';for(let c=s+1;c<=e;c++){if(c%10===0){const t=String(c);ru=ru.slice(0,ru.length-t.length+1)+t}else ru+=' '}
+      blk+=`<span class="r">${' '.repeat(w)}${ru}</span>\n`}
+    rows.forEach((r,i)=>{let seg='';
+      for(let c=s;c<e;c++){const x=r.aln[c];if(x!=='-')cnt[i]++;
+        if(mode==='none'){seg+=x;continue}
+        const diff=i!==refIdx&&x!==R[c];
+        if(mode==='diff'){seg+=diff?`<span class="d">${x}</span>`:(dots&&i!==refIdx?'·':x)}
+        else{const ch=dots&&i!==refIdx&&!diff?'·':x;seg+=diff?`<span class="d">${ch}</span>`:('ACGT'.includes(x)&&ch!=='·'?`<span class="${x}">${x}</span>`:ch)}}
+      blk+=`<span class="nm">${esc(r.name.padEnd(w))}</span>${seg}  ${cnt[i]}\n`});
+    if($('cons').checked){let cs='';for(let c=s;c<e;c++){const x=rows[0].aln[c];cs+=x!=='-'&&rows.every(r=>r.aln[c]===x)?'*':' '}blk+=`<span class="cs">${' '.repeat(w)}${cs}</span>\n`}
+    html+=`<pre class="blk${b===hit?' hit':''}" id="b${b}" style="font-size:${fs}px">${blk}</pre>`}
+  $('aln').innerHTML=html;
+  $('tbl').innerHTML='<table><thead><tr><th>#</th><th>Sequence</th><th>Length</th><th>Identity to reference</th><th>Differences</th><th>Change</th></tr></thead><tbody>'+
+    rows.map((r,i)=>`<tr><td class="n">${i+1}</td><td>${esc(r.name)}${i===refIdx?' (reference)':''}</td><td class="n">${st.per[i].len}</td><td class="n">${st.per[i].id.toFixed(2)}%</td><td class="n">${st.per[i].d}</td><td>${esc(r.note)}</td></tr>`).join('')+'</tbody></table>'}
+['mode','dots','cons','rule','fs'].forEach(id=>$(id).addEventListener('change',draw));
+$('bpl').addEventListener('change',()=>{$('bplr').value=$('bpl').value;draw()});
+$('bplr').addEventListener('input',()=>{$('bpl').value=$('bplr').value});$('bplr').addEventListener('change',draw);
+$('fit').onclick=()=>{if(!rows.length)return;const fs=+$('fs').value||12,w=Math.max(...rows.map(r=>r.name.length))+10,
+  px=$('aln').clientWidth-40,cw=fs*0.6;$('bpl').value=$('bplr').value=Math.max(10,Math.floor(px/cw-w));draw()};
+$('jb').onclick=()=>{if(!rows.length)return;const c=Math.max(1,Math.min(rows[0].aln.length,+$('jump').value||1)),bpl=+$('bpl').value||200;
+  hit=Math.floor((c-1)/bpl);draw();$('b'+hit)?.scrollIntoView({block:'center'})};
+function copy(t,btn){const o=btn.textContent;navigator.clipboard.writeText(t).then(()=>{btn.textContent='Copied';setTimeout(()=>btn.textContent=o,1500)},()=>{btn.textContent='Copy blocked by browser';setTimeout(()=>btn.textContent=o,2000)})}
+$('cpF').onclick=e=>rows.length&&copy(rows.map(r=>'>'+r.name+'\n'+r.aln.match(/.{1,60}/g).join('\n')).join('\n')+'\n',e.currentTarget);
+$('cpC').onclick=e=>{if(!rows.length)return;const w=Math.max(...rows.map(r=>r.name.length))+4,L=rows[0].aln.length;let t='CLUSTAL format alignment (Wide alignment viewer)\n\n';
+  for(let s=0;s<L;s+=60){rows.forEach(r=>t+=r.name.padEnd(w)+r.aln.slice(s,s+60)+'\n');let cs='';for(let c=s;c<Math.min(L,s+60);c++){const x=rows[0].aln[c];cs+=x!=='-'&&rows.every(r=>r.aln[c]===x)?'*':' '}t+=' '.repeat(w)+cs+'\n\n'}
+  copy(t,e.currentTarget)};
+
+// open mid-use with the example
+$('exB').click();
+$('msgB').textContent='Example data (simulated sequences) loaded. Open your own file above.';
+}
+</script>
+</body>
+</html>
